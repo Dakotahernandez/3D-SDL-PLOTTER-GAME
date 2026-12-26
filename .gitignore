@@ -12,3 +12,6 @@ cmake-build-*/
 *.xcuserstate
 xcuserdata/
 DerivedData/
+
+# Best times written by the game
+saves/

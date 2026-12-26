@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------------------
+# 02_breakout.map  -  three rooms, played from south to north.
+#   1. A quiet start with a pistol on the floor.
+#   2. A hall with patrols and columns. The shotgun is off to the east.
+#   3. The guard room: two snipers, a brute and the warden. The rifle lies
+#      just inside the door. Use the columns to break the snipers' aim.
+# ---------------------------------------------------------------------------
+
+spawn 0 1.2 13 0
+ambient 0.16
+floor floor
+ceiling 3 ceiling
+
+# One light per room (the ceiling blocks directional light).
+light point 0 2.7 11    1.0 0.95 0.85 1.8 0.02
+light point 0 2.7 0     1.0 0.92 0.80 2.2 0.01
+light point 0 2.7 -14   1.0 0.70 0.60 2.2 0.01
+
+# Room 1: start.
+wall -5.4 0  6.6  -5.0 3 15.4 panel
+wall  5.0 0  6.6   5.4 3 15.4 panel
+wall -5.4 0 15.0   5.4 3 15.4 panel
+
+# Wall between rooms 1 and 2, door in the middle.
+wall -9.4 0  6.6  -1.2 3  7.0 brick
+wall  1.2 0  6.6   9.4 3  7.0 brick
+
+# Rooms 2 and 3 share the long side walls.
+wall -9.4 0 -21.4 -9.0 3  7.0 brick
+wall  9.0 0 -21.4  9.4 3  7.0 brick
+
+# Wall between rooms 2 and 3, door on the west side.
+wall -9.4 0 -7.4  -6.2 3 -7.0 brick
+wall -3.6 0 -7.4   9.4 3 -7.0 brick
+
+# Back wall.
+wall -9.4 0 -21.4  9.4 3 -21.0 brick
+
+# Columns to hide behind.
+wall -3.6 0 -0.6  -2.4 3  0.6 metal
+wall  2.4 0 -0.6   3.6 3  0.6 metal
+wall -2.6 0 -12.6 -1.4 3 -11.4 metal
+wall  3.4 0 -14.6  4.6 3 -13.4 metal
+
+# Set dressing.
+prop crate  -4.4 0.5  8.0
+prop crate   4.4 0.5 14.4
+prop crate   8.2 0.5  1.5
+prop crate   8.2 0.5  0.4
+prop pillar -8.2 0.6  6.0
+prop orb     0.0 1.6 -19.8
+prop crate  -8.2 0.5 -15.0
+
+weapon pistol   0 0.6 9.5
+weapon shotgun  7.6 0.6 -5.4
+weapon rifle   -4.9 0.6 -8.8
+
+# Room 2.
+enemy grunt   -6 1 -3    6 -3
+enemy grunt    6 1  3   -6  3
+enemy runner  -7 1 -5   -7  4
+enemy brute    5 1 -5
+# Room 3.
+enemy sniper  -7.5 1 -19.5
+enemy sniper   7.5 1 -19.5
+enemy brute    6 1 -10
+enemy runner   0 1 -17   6 -17
+enemy warden   0 1 -18

@@ -35,6 +35,55 @@ target_link_libraries(raytracer PUBLIC Threads::Threads)
 # Provide a namespaced alias so the game can do: target_link_libraries(game raytracer::raytracer)
 add_library(raytracer::raytracer ALIAS raytracer)
 
+# Compiler checks for memory errors and undefined behavior (used by CI):
+#   cmake -S . -B build-asan -DRAYTRACER_SANITIZE=ON
+option(RAYTRACER_SANITIZE "Build with address and undefined sanitizers" OFF)
+if(RAYTRACER_SANITIZE)
+    target_compile_options(raytracer PUBLIC
+        -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g)
+    target_link_options(raytracer PUBLIC -fsanitize=address,undefined)
+endif()
+
+# ---------------------------------------------------------------------------
+# Headless tools and tests (no SDL needed)
+# ---------------------------------------------------------------------------
+# Off by default when another project embeds the library with add_subdirectory.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(RAYTRACER_IS_TOP_LEVEL ON)
+else()
+    set(RAYTRACER_IS_TOP_LEVEL OFF)
+endif()
+option(RAYTRACER_BUILD_TOOLS "Build render_level" ${RAYTRACER_IS_TOP_LEVEL})
+option(RAYTRACER_BUILD_TESTS "Build the tests" ${RAYTRACER_IS_TOP_LEVEL})
+
+# An app that uses the SDL-free game headers (levels, assets, rules).
+function(add_game_app name)
+    add_executable(${name} ${ARGN})
+    target_link_libraries(${name} PRIVATE raytracer)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/game)
+    # Let the app find its assets/ and maps/ regardless of the working dir.
+    target_compile_definitions(${name} PRIVATE
+        PROJECT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+    # Some older GCC/Clang need an explicit lib for <filesystem>.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
+       CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9.0)
+        target_link_libraries(${name} PRIVATE stdc++fs)
+    endif()
+endfunction()
+
+if(RAYTRACER_BUILD_TOOLS)
+    add_game_app(render_level tools/render_level.cpp)
+endif()
+
+if(RAYTRACER_BUILD_TESTS)
+    enable_testing()
+    foreach(name raytracer renderer map game)
+        add_game_app(test_${name} tests/test_${name}.cpp)
+        add_test(NAME ${name} COMMAND test_${name})
+        set_tests_properties(${name} PROPERTIES TIMEOUT 120)
+    endforeach()
+endif()
+
 # ---------------------------------------------------------------------------
 # Optional SDL2 demo / driver (only built when SDL2 is available)
 # ---------------------------------------------------------------------------
@@ -52,21 +101,11 @@ if(SDL2_FOUND)
 
     # Shared setup for the SDL apps (game + editor).
     function(add_sdl_app name)
-        add_executable(${name} ${ARGN})
-        target_link_libraries(${name} PRIVATE raytracer ${SDL2_LIBRARIES})
-        target_include_directories(${name} PRIVATE
-            ${SDL2_INCLUDE_DIRS}
-            ${CMAKE_CURRENT_SOURCE_DIR}/game)
-        # Let the app find its assets/ and maps/ regardless of the working dir.
-        target_compile_definitions(${name} PRIVATE
-            PROJECT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+        add_game_app(${name} ${ARGN})
+        target_link_libraries(${name} PRIVATE ${SDL2_LIBRARIES})
+        target_include_directories(${name} PRIVATE ${SDL2_INCLUDE_DIRS})
         if(TARGET SDL2::SDL2)
             target_link_libraries(${name} PRIVATE SDL2::SDL2)
-        endif()
-        # Some older GCC/Clang need an explicit lib for <filesystem>.
-        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
-           CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9.0)
-            target_link_libraries(${name} PRIVATE stdc++fs)
         endif()
     endfunction()
 

@@ -30,7 +30,7 @@ public:
     Color shade(const Ray& r, const HitRecord& rec,
                 const Scene& scene, int depth,
                 const RayCaster& caster) const override {
-        const Material& m = rec.material;
+        const Material& m = *rec.material;
         const double kInf = std::numeric_limits<double>::infinity();
 
         // Base color may come from a texture (tinted by albedo) or be flat.
@@ -88,7 +88,7 @@ class FlatShader : public Shader {
 public:
     Color shade(const Ray&, const HitRecord& rec,
                 const Scene&, int, const RayCaster&) const override {
-        return rec.material.baseColor(rec.u, rec.v, rec.point);
+        return rec.material->baseColor(rec.u, rec.v, rec.point);
     }
 };
 

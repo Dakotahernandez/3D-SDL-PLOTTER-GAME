@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      SDL_VIDEODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL2 (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+
+      - name: Install SDL2 (macOS)
+        if: runner.os == 'macOS'
+        run: brew install sdl2
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_FLAGS="-Wall -Wextra"
+          cmake --build build -j4
+
+      - name: The SDL apps were built
+        run: ls -l build/fps_game build/level_editor build/raytracer_demo
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Render every level without a window
+        run: |
+          mkdir -p shots
+          for map in maps/*.map; do
+            ./build/render_level "$map" "shots/$(basename "$map" .map).png" --bench 20
+          done
+
+      - name: Start the game and the editor for a few seconds
+        run: |
+          ./build/fps_game --smoke 60 --shot shots/game_menu.bmp
+          ./build/fps_game maps/arena.map --smoke 90 --shot shots/game_hurt.bmp
+          ./build/fps_game maps/02_breakout.map --demo --smoke 210 --shot shots/game_play.bmp
+          ./build/fps_game maps/02_breakout.map --demo --smoke 600 --shot shots/game_won.bmp | tee won.txt
+          grep -q "won, 9 kills" won.txt
+          ./build/level_editor maps/02_breakout.map --smoke 60
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          retention-days: 7
+
+  sanitize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SDL_VIDEODRIVER: dummy
+      # SDL and the system libraries it loads keep some memory until exit.
+      LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - name: Build with address and undefined sanitizers
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRAYTRACER_SANITIZE=ON
+          cmake --build build -j4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Start the game and the editor
+        run: |
+          ./build/fps_game maps/02_breakout.map --demo --smoke 60
+          ./build/level_editor maps/arena.map --smoke 20

@@ -35,13 +35,24 @@ struct EnemyDef {
     double      radius   = 0.45;
     double      speed    = 1.5;   // world units / second toward the player
     int         hp       = 1;
+    int         damage   = 10;    // player health lost per attack
+    double      cooldown = 1.0;   // seconds between attacks (aim time if ranged)
+    double      range    = 0.0;   // 0 = attacks on contact, else shooting range
+    double      sight    = 16.0;  // how far away it notices the player
+    int         score    = 100;   // points for destroying it
 };
 
 struct WeaponDef {
     std::string material = "weapon";
     double      size     = 0.3;
-    int         damage   = 1;
+    int         damage   = 1;     // per pellet
     std::string label    = "weapon";
+    double      rate     = 3.0;   // shots per second
+    int         pellets  = 1;     // rays per shot
+    double      spread   = 0.0;   // max angle off the crosshair, degrees
+    int         ammo     = 0;     // rounds in a pickup, 0 = unlimited
+    bool        automatic = false; // hold the trigger to keep firing
+    bool        start    = false; // carried from the start of every level
 };
 
 struct PropDef {
@@ -151,7 +162,10 @@ public:
 
     // prefabs.def grammar (keyword/value pairs after the type + name):
     //   enemy  <name> material <m> radius <r> speed <s> hp <n>
+    //                 damage <n> cooldown <sec> range <r> sight <r> score <n>
     //   weapon <name> material <m> size <s> damage <n> label <text>
+    //                 rate <shots/sec> pellets <n> spread <deg> ammo <n>
+    //                 auto <0|1> start <0|1>
     //   prop   <name> shape <box|sphere> material <m> size <s>
     // Any omitted key keeps the default from the *Def struct above.
     bool loadPrefabs(const std::string& path) {
@@ -172,6 +186,11 @@ public:
                     else if (k == "radius") d.radius = num(v);
                     else if (k == "speed") d.speed = num(v);
                     else if (k == "hp") d.hp = int(num(v));
+                    else if (k == "damage") d.damage = int(num(v));
+                    else if (k == "cooldown") d.cooldown = num(v);
+                    else if (k == "range") d.range = num(v);
+                    else if (k == "sight") d.sight = num(v);
+                    else if (k == "score") d.score = int(num(v));
                 });
                 enemies[tok[1]] = d;
             } else if (tok[0] == "weapon") {
@@ -181,6 +200,12 @@ public:
                     else if (k == "size") d.size = num(v);
                     else if (k == "damage") d.damage = int(num(v));
                     else if (k == "label") d.label = v;
+                    else if (k == "rate") d.rate = num(v);
+                    else if (k == "pellets") d.pellets = int(num(v));
+                    else if (k == "spread") d.spread = num(v);
+                    else if (k == "ammo") d.ammo = int(num(v));
+                    else if (k == "auto") d.automatic = num(v) != 0.0;
+                    else if (k == "start") d.start = num(v) != 0.0;
                 });
                 weapons[tok[1]] = d;
             } else if (tok[0] == "prop") {
