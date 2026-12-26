@@ -50,11 +50,14 @@ jobs:
       - name: Start the game and the editor for a few seconds
         run: |
           ./build/fps_game --smoke 60 --shot shots/game_menu.bmp
-          ./build/fps_game maps/arena.map --smoke 90 --shot shots/game_hurt.bmp
+          ./build/fps_game maps/arena.map --smoke 450 --shot shots/game_dead.bmp | tee dead.txt
+          grep -q "dead, 0 kills" dead.txt
           ./build/fps_game maps/02_breakout.map --demo --smoke 210 --shot shots/game_play.bmp
           ./build/fps_game maps/02_breakout.map --demo --smoke 600 --shot shots/game_won.bmp | tee won.txt
           grep -q "won, 9 kills" won.txt
+          python3 tests/check_shots.py shots
           ./build/level_editor maps/02_breakout.map --smoke 60
+          test ! -e saves   # a smoke run must not record best times
 
       - uses: actions/upload-artifact@v4
         with:

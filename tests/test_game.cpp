@@ -137,6 +137,21 @@ static void enemyFindsWayAround() {
     }
 }
 
+// A wall thinner than an enemy's reach: standing right behind it is not an
+// attack, and the enemy still has to come around.
+static void thinWall() {
+    Map m = room();
+    m.spawn = Vec3(0, 1.2, 0.35);
+    m.walls.push_back({Vec3(-3, 0, 0), Vec3(3, 3, 0.05), "wall"});
+    m.enemies.push_back({"grunt", Vec3(0, 1, -0.46)});
+    Fixture f(m);
+    f.run(3.0);
+    CHECK_NEAR(f.game.health, 100, 1e-9);
+    f.game.world.enemies[0].awake = true;
+    f.run(20.0);
+    CHECK(f.game.health < 100);
+}
+
 static void patrolling() {
     Map m = room();
     m.walls.push_back({Vec3(-6, 0, 0), Vec3(6, 3, 0.4), "wall"});   // out of sight
@@ -331,6 +346,7 @@ int main() {
     spawnInWall();
     contactEnemy();
     enemyFindsWayAround();
+    thinWall();
     patrolling();
     sniper();
     regeneration();

@@ -356,7 +356,8 @@ private:
 
     void contactTurn(LiveEnemy& e, double flat, bool sees, double dt) {
         const double reach = e.sphere->radius + player.radius + kReach;
-        if (flat > reach) chase(e, reach * 0.9, dt);
+        // Close but behind a wall does not count: keep walking around it.
+        if (flat > reach || !sees) chase(e, sees ? reach * 0.9 : 0.0, dt);
         e.attack = std::max(0.0, e.attack - dt);
         if (flat > reach || !sees) {
             // A short wind-up, so running past an enemy is not an instant hit.
@@ -376,7 +377,7 @@ private:
             }
         } else {
             e.attack = std::max(0.0, e.attack - 2.0 * dt);   // loses its aim
-            chase(e, e.def.range * 0.6, dt);
+            chase(e, sees ? e.def.range * 0.6 : 0.0, dt);
         }
     }
 
