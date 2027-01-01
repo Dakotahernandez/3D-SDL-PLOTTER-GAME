@@ -18,6 +18,10 @@ public:
     // Ray-sphere intersection. Fills `rec` (point, normal, t, material) on hit.
     bool hit(const Ray& r, double t_min, double t_max,
              HitRecord& rec) const override;
+
+    // Distance-only version of hit(); see Hittable::intersect.
+    bool intersect(const Ray& r, double t_min, double t_max,
+                   double& t) const override;
 };
 
 #endif // SPHERE_H

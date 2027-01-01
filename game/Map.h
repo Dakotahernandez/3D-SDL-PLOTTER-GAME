@@ -18,9 +18,12 @@
 //   wall    <minx> <miny> <minz> <maxx> <maxy> <maxz> <material>
 //   box     <cx> <cy> <cz> <size> <material>
 //   sphere  <cx> <cy> <cz> <radius> <material>
-//   enemy   <type> <x> <y> <z>
+//   enemy   <type> <x> <y> <z> [<patrolX> <patrolZ>]
 //   weapon  <type> <x> <y> <z>
 //   prop    <type> <x> <y> <z>
+//
+// An enemy with a patrol point walks back and forth between its position and
+// that point until it notices the player.
 // ---------------------------------------------------------------------------
 
 #include <raytracer/Vec3.h>
@@ -36,7 +39,12 @@
 struct WallEntry   { Vec3 min, max; std::string material; };
 struct BoxEntry    { Vec3 center; double size; std::string material; };
 struct SphereEntry { Vec3 center; double radius; std::string material; };
-struct EntityEntry { std::string type; Vec3 pos; };   // enemy / weapon / prop
+struct EntityEntry {                                  // enemy / weapon / prop
+    std::string type;
+    Vec3        pos;
+    bool        hasPatrol = false;   // enemies only
+    Vec3        patrol    = Vec3();  // second end of the patrol route
+};
 struct PointLightEntry { Vec3 pos; Color color; double intensity, atten; };
 struct DirLightEntry   { Vec3 dir; Color color; double intensity; };
 
@@ -109,7 +117,12 @@ struct Map {
             } else if (cmd == "sphere" && t.size() >= 6) {
                 spheres.push_back({vec(t, 1), num(t[4]), t[5]});
             } else if (cmd == "enemy" && t.size() >= 5) {
-                enemies.push_back({t[1], vec(t, 2)});
+                EntityEntry e{t[1], vec(t, 2)};
+                if (t.size() >= 7) {
+                    e.hasPatrol = true;
+                    e.patrol = Vec3(num(t[5]), e.pos.y, num(t[6]));
+                }
+                enemies.push_back(e);
             } else if (cmd == "weapon" && t.size() >= 5) {
                 weapons.push_back({t[1], vec(t, 2)});
             } else if (cmd == "prop" && t.size() >= 5) {
@@ -153,10 +166,19 @@ struct Map {
             out << "sphere " << v3(s.center) << " " << s.radius << " " << s.material << "\n";
         if (!walls.empty() || !boxes.empty() || !spheres.empty()) out << "\n";
 
-        for (const auto& e : enemies)  out << "enemy "  << e.type << " " << v3(e.pos) << "\n";
+        for (const auto& e : enemies) {
+            out << "enemy " << e.type << " " << v3(e.pos);
+            if (e.hasPatrol) out << " " << e.patrol.x << " " << e.patrol.z;
+            out << "\n";
+        }
         for (const auto& e : weapons)  out << "weapon " << e.type << " " << v3(e.pos) << "\n";
         for (const auto& e : props)    out << "prop "   << e.type << " " << v3(e.pos) << "\n";
 
+        out.flush();
+        if (!out) {
+            std::cerr << "[map] write failed " << path << "\n";
+            return false;
+        }
         std::cout << "[map] saved " << path << "\n";
         return true;
     }

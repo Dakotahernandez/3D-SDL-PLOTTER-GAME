@@ -21,6 +21,33 @@ level-select menu. Running ~44-66 FPS at the internal render resolution.
 ![Tower room with crates and targets](photos/Screenshot%202026-06-28%20at%208.34.10%E2%80%AFPM.png)
 ![Level one: single target in a clean room](photos/Screenshot%202026-06-28%20at%208.34.28%E2%80%AFPM.png)
 
+## 2: a complete game loop
+
+Enemies now hunt you, weapons are picked up and run out of ammo, and every
+level ends in a win or a loss with a result screen. The new level is
+`maps/02_breakout.map`, three rooms with a boss at the end. Both pictures come
+from the headless `render_level` tool, so they show the level without the HUD.
+
+![Breakout: patrols between the columns of the hall](photos/breakout_hall.png)
+![Breakout: the warden, a runner and a sniper in the guard room](photos/breakout_warden.png)
+
+### How to play
+
+Destroy every enemy in the level. You have 100 health. After 5 seconds without
+taking damage it slowly comes back.
+
+- **Grunts, brutes and runners** (orange, green and pink) notice you when they
+  see you, walk around walls to reach you, and hurt you on contact.
+- **Snipers** (violet) stand still. One that sees you turns red while it aims
+  for 2.5 seconds, then hits. Break its line of sight and it loses its aim.
+- **The warden** (large and red) takes 40 damage to bring down.
+- You start with a sidearm that never runs out. Walk over the floating boxes
+  for a **pistol**, **shotgun** or **rifle**. A second box of the same kind is
+  more ammo.
+- The score is points per enemy, plus a bonus for time and for health left.
+  The fastest time per level is kept in `saves/best_times.txt` (not in git) and
+  shown in the menu.
+
 ## Layout
 
 ```
@@ -38,11 +65,14 @@ include/raytracer/   Public headers (the library API)
   Scene.h            Geometry + lights container
   RayTracer.h        The Renderer (owns Camera + Shader strategies)
   SDLViewport.h      Optional SDL window/texture adapter
+  ImageWriter.h      Save a rendered buffer as PNG or PPM (no dependency)
 src/                 RayTracer.cpp, Sphere.cpp, ImageIO.cpp
 examples/            demo_main.cpp (interactive SDL demo)
 game/                FPS game + level editor (see Dev tools)
 assets/              materials.def, prefabs.def, textures/*
-maps/                arena.map, tower.map (levels)
+maps/                01_level_one, 02_breakout, arena, tower (levels)
+tools/               render_level.cpp (render a level without a window)
+tests/               unit tests, run with ctest
 third_party/         stb_image.h (vendored PNG/JPG/... decoder)
 ```
 
@@ -97,7 +127,59 @@ cmake --build build
 ./build/level_editor       # the dev view: build/edit levels
 ```
 
-The core `raytracer` static library builds even without SDL2. To use it from
+The core `raytracer` static library builds even without SDL2, and so do the
+tests and the `render_level` tool.
+
+### Tests
+
+```sh
+ctest --test-dir build --output-on-failure
+```
+
+The rules of the game are in headers without SDL, so they are tested without a
+window. The tests cover ray intersections, saving and loading every map, enemy
+movement (never inside a wall), weapons, winning and dying. A small computer
+player finishes every level, and a player who stands still loses every level.
+The renderer is compared pixel by pixel with a plain reference version of
+itself. For a build that also checks memory errors and undefined behavior, add
+`-DRAYTRACER_SANITIZE=ON`.
+
+GitHub Actions builds everything on Linux and macOS, runs the tests, and starts
+the game and the editor for a few hundred frames.
+
+### Rendering a level without a window
+
+```sh
+./build/render_level maps/arena.map arena.png
+./build/render_level maps/02_breakout.map room.png --size 640 360 --samples 3 --pose 3.2 1.5 -15.6 -55 -6
+./build/render_level maps/tower.map /tmp/walk.png --path camera.txt --frames 48
+./build/render_level maps/arena.map /tmp/a.png --bench 100
+```
+
+It starts at the player's spawn point unless you give a `--pose` (x, y, z, yaw,
+pitch). A `--path` file has one pose per line and renders a numbered image per
+frame. `--bench` prints the time per frame.
+
+### Speed
+
+The game renders at 512 x 288. Time per frame before and after the changes to
+the renderer, measured with `render_level --bench 60` (median, 4 threads on a
+shared Linux cloud machine, so only compare the columns with each other):
+
+| Level | Before | After |
+|---|---|---|
+| `01_level_one` | 15.2 ms | 4.8 ms |
+| `02_breakout`  | 34.3 ms | 15.9 ms |
+| `arena`        | 21.5 ms | 9.4 ms |
+| `tower`        | 22.7 ms | 11.0 ms |
+
+The pixels are the same. The old version copied a `Material` for every object a
+ray touched, and with it a shared texture pointer whose counter all threads
+fought over. Now the hit record points at the material, and threads take rows
+from a shared queue instead of fixed bands. A bounding volume hierarchy was
+tried too. With 7 to 40 objects in a level it was no faster, so it is not here.
+
+To use the library from
 the game's own CMake target:
 
 ```cmake
@@ -116,7 +198,7 @@ then plays the level you pick. Levels are authored in the separate
 
 The play loop embeds the library in real time:
 
-1. read input and update the `Player` (mouse look + WASD, with wall collision),
+1. read input and update the `Game` (player, enemies, weapons, win and lose),
 2. push the player's pose onto the renderer's `PerspectiveCamera`,
 3. ray trace the scene into a low-res ARGB buffer, and
 4. upscale to the window and draw the crosshair + HUD.
@@ -129,13 +211,14 @@ loaded from data files (see **Dev tools** below) — nothing is hard-coded.
 ```sh
 ./build/fps_game                    # open the level-select menu
 ./build/fps_game maps/tower.map     # skip the menu and play one level
+./build/fps_game --demo             # watch the computer player play
 ```
 
 ### Menu controls
 
 | Input            | Action                          |
 |------------------|---------------------------------|
-| Up / Down        | Highlight a level               |
+| Up / Down, mouse | Highlight a level               |
 | `Enter` or click | Play the highlighted level      |
 | `R`              | Rescan `maps/` for new levels   |
 | `Esc`            | Quit                            |
@@ -146,8 +229,11 @@ loaded from data files (see **Dev tools** below) — nothing is hard-coded.
 |----------------|------------------------------------------|
 | `W` `A` `S` `D`| Move (collides with walls and pillars)   |
 | Mouse          | Look around                              |
-| Left click     | Shoot the enemy under the crosshair      |
-| `R`            | Reset the level and score                |
+| Left click     | Shoot (hold it with the rifle)           |
+| `1` to `9`     | Switch weapon                            |
+| Mouse wheel    | Next / previous weapon                   |
+| `R`            | Restart the level                        |
+| `Enter`        | After a win: next level. After a loss: try again |
 | `M`            | Back to the level menu                   |
 | `Esc`          | Back to the level menu                   |
 
@@ -246,9 +332,17 @@ Define a design once in `prefabs.def` and reference it by name from any map or
 the editor's palette — no code changes:
 
 ```
-enemy  brute  material enemy2 radius 0.70 speed 0.8 hp 3
-weapon shotgun material weapon size 0.45 damage 3 label Shotgun
+enemy  brute  material enemy2 radius 0.70 speed 0.8 hp 3 damage 20 cooldown 1.5
+weapon shotgun material weapon size 0.45 damage 3 label Shotgun rate 1.2 pellets 5 spread 4 ammo 12
 prop   crate  shape box       material crate size 1.0
+```
+
+Every key is optional, so files from before the newer keys still load. In a map,
+an enemy can be given a second point to patrol to until it sees you:
+
+```
+enemy grunt -6 1 -3          # waits here
+enemy grunt -6 1 -3   6 -3   # walks between x -6 and x 6
 ```
 
 The map format (`maps/*.map`) is documented at the top of
@@ -261,6 +355,11 @@ game/Player.h        FPS controller + collision
 game/Assets.h        material/texture + prefab loaders
 game/Map.h           level data + load/save
 game/World.h         instantiate a Map into renderer geometry + game state
+game/Game.h          the rules: health, enemies, weapons, win and lose (no SDL)
+game/Nav.h           how enemies find a way around walls
+game/Bot.h           the computer player used by --demo and the tests
+game/BestTimes.h     best time and score per level
+game/PlayHUD.h       health, ammo, warnings and the result screen
 game/Editor.h        editor data model (tools, selection, transforms)
 game/EditorCamera.h  fly / top-down viewport camera + picking + projection
 game/EditorUI.h      editor panels (toolbar / palette / outliner / details)

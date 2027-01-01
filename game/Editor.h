@@ -46,7 +46,7 @@ public:
     int  selKind  = sel::None;
     int  selIndex = -1;
 
-    bool dirty = false;   // map changed; host rebuilds the world
+    bool dirty = false;   // map or selection changed; host rebuilds the world
 
     explicit Editor(const AssetLibrary& assets) : assets_(&assets) {
         rebuildPalettes();
@@ -154,8 +154,10 @@ public:
 
     // ----- Selection / picking ---------------------------------------------
 
-    void select(int kind, int index) { selKind = kind; selIndex = index; }
-    void clearSelection() { selKind = sel::None; selIndex = -1; }
+    // The selected entry is drawn highlighted, so a new selection also needs
+    // the scene rebuilt.
+    void select(int kind, int index) { selKind = kind; selIndex = index; dirty = true; }
+    void clearSelection() { selKind = sel::None; selIndex = -1; dirty = true; }
     bool hasSelection() const { return selKind != sel::None && selIndex >= 0; }
 
     // Pick the nearest object under `aim` and select it (Select tool).
@@ -192,7 +194,7 @@ public:
                 auto e = map.props[selIndex]; e.pos += off;
                 map.props.push_back(e); select(sel::Prop, int(map.props.size()) - 1); break; }
             case sel::Enemy: {
-                auto e = map.enemies[selIndex]; e.pos += off;
+                auto e = map.enemies[selIndex]; e.pos += off; e.patrol += off;
                 map.enemies.push_back(e); select(sel::Enemy, int(map.enemies.size()) - 1); break; }
             case sel::Weapon: {
                 auto e = map.weapons[selIndex]; e.pos += off;
@@ -214,7 +216,8 @@ public:
             case sel::Box:    map.boxes[selIndex].center += d; break;
             case sel::Sphere: map.spheres[selIndex].center += d; break;
             case sel::Prop:   map.props[selIndex].pos += d; break;
-            case sel::Enemy:  map.enemies[selIndex].pos += d; break;
+            case sel::Enemy:  map.enemies[selIndex].pos += d;
+                              map.enemies[selIndex].patrol += d; break;
             case sel::Weapon: map.weapons[selIndex].pos += d; break;
             case sel::Light:  map.pointLights[selIndex].pos += d; break;
             default: return;

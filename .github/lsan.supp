@@ -1,0 +1,7 @@
+# Leaks inside system libraries loaded by SDL, not in this repo's code.
+leak:libSDL2
+leak:libdbus
+leak:libGL
+leak:libEGL
+leak:libgallium
+leak:libpulse

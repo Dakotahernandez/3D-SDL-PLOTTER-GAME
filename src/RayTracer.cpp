@@ -1,6 +1,7 @@
 #include "RayTracer.h"
 #include "Light.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <thread>
@@ -93,16 +94,23 @@ void RayTracer::render(uint32_t* pixels) {
     int numThreads = std::max(1u, hw);
     if (numThreads > height_) numThreads = height_;
 
-    std::vector<std::thread> pool;
-    pool.reserve(numThreads);
-    int rowsPer = (height_ + numThreads - 1) / numThreads;
+    // Hand out small groups of rows from a shared counter. Rows full of mirrors
+    // cost several times more than rows of floor, so fixed equal bands left
+    // some threads waiting for the slowest one.
+    constexpr int kRowsPerJob = 4;
+    std::atomic<int> nextRow{0};
+    auto work = [&]() {
+        for (;;) {
+            const int y0 = nextRow.fetch_add(kRowsPerJob);
+            if (y0 >= height_) return;
+            renderBand(pixels, y0, std::min(height_, y0 + kRowsPerJob));
+        }
+    };
 
-    for (int t = 0; t < numThreads; ++t) {
-        int y0 = t * rowsPer;
-        int y1 = std::min(height_, y0 + rowsPer);
-        if (y0 >= y1) break;
-        pool.emplace_back(&RayTracer::renderBand, this, pixels, y0, y1);
-    }
+    std::vector<std::thread> pool;
+    pool.reserve(numThreads - 1);
+    for (int t = 1; t < numThreads; ++t) pool.emplace_back(work);
+    work();   // the calling thread renders too
     for (auto& th : pool) th.join();
 }
 

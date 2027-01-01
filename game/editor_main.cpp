@@ -18,21 +18,21 @@
 //   Esc:     quit (from the editor)
 //
 //   level_editor [path/to/level.map]
+//     --smoke N     run N frames, the second half in play mode, then quit (CI)
 // ---------------------------------------------------------------------------
 
 #include <SDL2/SDL.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
-#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include <raytracer/RayTracer.h>
 #include <raytracer/SDLViewport.h>
-#include <raytracer/Sphere.h>
 #include <raytracer/Camera.h>
 #include <raytracer/Shader.h>
 
@@ -40,9 +40,10 @@
 #include "Editor.h"
 #include "EditorCamera.h"
 #include "EditorUI.h"
+#include "Game.h"
 #include "Map.h"
 #include "Overlay.h"
-#include "Player.h"
+#include "PlayHUD.h"
 #include "World.h"
 
 #ifndef PROJECT_ROOT
@@ -55,43 +56,20 @@ constexpr int kWindowW = 1280;
 constexpr int kWindowH = 720;
 constexpr int kRenderW = 512;
 constexpr int kRenderH = 288;
-constexpr double kEyeHeight = 1.2;
-
-LiveEnemy* pickEnemy(const Ray& ray, std::vector<LiveEnemy>& enemies) {
-    LiveEnemy* best = nullptr;
-    double bestT = std::numeric_limits<double>::infinity();
-    HitRecord rec;
-    for (auto& e : enemies) {
-        if (!e.alive) continue;
-        if (e.sphere->hit(ray, 0.001, bestT, rec)) { bestT = rec.t; best = &e; }
-    }
-    return best;
-}
-
-void drawPlayHUD(SDL_Renderer* r, int score, int remaining, int total) {
-    ui::panel(r, 12, 12, 240, 56, ui::theme::panelDark());
-    ui::text(r, 22, 20, "PLAY MODE", ui::theme::good(), 2);
-    ui::text(r, 22, 40, "SCORE " + std::to_string(score) +
-                        "   LEFT " + std::to_string(remaining), ui::theme::text(), 2);
-    if (total > 0 && remaining == 0)
-        ui::text(r, 22, 56, "CLEARED - ESC TO EDIT", ui::theme::warn(), 1);
-    else
-        ui::text(r, 22, 56, "ESC TO RETURN TO EDITOR", ui::theme::textDim(), 1);
-    // Crosshair.
-    int cx = 1280 / 2, cy = 720 / 2, a = 10, g = 4;
-    ui::setColor(r, ui::rgb(255, 255, 255, 220));
-    SDL_RenderDrawLine(r, cx - a, cy, cx - g, cy);
-    SDL_RenderDrawLine(r, cx + g, cy, cx + a, cy);
-    SDL_RenderDrawLine(r, cx, cy - a, cx, cy - g);
-    SDL_RenderDrawLine(r, cx, cy + g, cx, cy + a);
-}
 
 } // namespace
 
 int main(int argc, char* argv[]) {
     const std::string root = PROJECT_ROOT;
     const std::string assetsDir = root + "/assets";
-    std::string mapPath = (argc > 1) ? argv[1] : (root + "/maps/arena.map");
+    std::string mapPath = root + "/maps/arena.map";
+    int smoke = 0;   // frames to run, 0 = until the user quits
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--smoke" && i + 1 < argc) smoke = std::atoi(argv[++i]);
+        else if (a.rfind("--", 0) != 0) mapPath = a;
+        else { std::cerr << "usage: level_editor [level.map] [--smoke FRAMES]\n"; return 2; }
+    }
 
     AssetLibrary assets;
     assets.baseDir = assetsDir;
@@ -122,18 +100,15 @@ int main(int argc, char* argv[]) {
 
     bool playing = false;
     auto fpsCam = std::make_shared<PerspectiveCamera>(
-        Vec3(0, kEyeHeight, 0), Vec3(0, kEyeHeight, -1), Vec3(0, 1, 0), 75.0);
-    Player player(map.spawn, map.spawnYaw, 0.0);
-    int score = 0, remaining = 0;
+        Vec3(0, Game::kEyeHeight, 0), Vec3(0, Game::kEyeHeight, -1), Vec3(0, 1, 0), 75.0);
+    Game game(assets, tracer);   // play mode runs the same rules as fps_game
 
-    World world;
     auto rebuildEditor = [&]() {
-        world = instantiate(map, assets, tracer, editor.selKind, editor.selIndex);
+        instantiate(map, assets, tracer, editor.selKind, editor.selIndex);
         tracer.camera = cam.makeRenderCamera();
     };
     auto rebuildPlay = [&]() {
-        world = instantiate(map, assets, tracer);
-        remaining = world.enemyCount;
+        game.start(map);
         tracer.camera = fpsCam;
     };
     rebuildEditor();
@@ -149,8 +124,6 @@ int main(int argc, char* argv[]) {
 
     auto enterPlay = [&]() {
         playing = true;
-        player = Player(map.spawn, map.spawnYaw, 0.0);
-        score = 0;
         rebuildPlay();
         SDL_SetRelativeMouseMode(SDL_TRUE);
         status = "playing";
@@ -164,26 +137,33 @@ int main(int argc, char* argv[]) {
     auto moveStep = [&]() { return editor.snap ? 1.0 : 0.25; };
 
     bool quit = false;
-    while (!quit) {
+    for (int frame = 1; !quit; ++frame) {
         Uint64 now = SDL_GetPerformanceCounter();
         double dt = double(now - prev) / freq;
         prev = now;
         if (dt > 0.1) dt = 0.1;
         bool ctrl = (SDL_GetModState() & KMOD_CTRL) != 0;
+        if (smoke > 0 && frame == smoke / 2) enterPlay();
 
+        GameInput input;
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
                 case SDL_QUIT: quit = true; break;
 
                 case SDL_MOUSEMOTION:
-                    if (playing) player.addLook(e.motion.xrel, e.motion.yrel);
+                    if (playing) {
+                        if (game.phase == Game::Phase::Playing)
+                            game.player.addLook(e.motion.xrel, e.motion.yrel);
+                    }
                     else if (looking) cam.addLook(e.motion.xrel, e.motion.yrel);
                     else { mouseX = e.motion.x; mouseY = e.motion.y; }
                     break;
 
                 case SDL_MOUSEWHEEL:
-                    if (!playing) {
+                    if (playing) {
+                        if (e.wheel.y != 0) input.cycle = e.wheel.y > 0 ? 1 : -1;
+                    } else {
                         if (SDL_GetModState() & KMOD_SHIFT)
                             editor.placeHeight = std::max(0.0, editor.placeHeight + e.wheel.y * 0.25);
                         else if (mouseX < gui.leftW())
@@ -195,17 +175,7 @@ int main(int argc, char* argv[]) {
 
                 case SDL_MOUSEBUTTONDOWN:
                     if (playing) {
-                        if (e.button.button == SDL_BUTTON_LEFT) {
-                            if (LiveEnemy* hit = pickEnemy(player.aimRay(), world.enemies)) {
-                                if (--hit->hp <= 0) {
-                                    hit->alive = false;
-                                    auto& o = tracer.scene.objects;
-                                    o.erase(std::remove(o.begin(), o.end(),
-                                        std::static_pointer_cast<Hittable>(hit->sphere)), o.end());
-                                    ++score; --remaining;
-                                }
-                            }
-                        }
+                        if (e.button.button == SDL_BUTTON_LEFT) input.firePressed = true;
                         break;
                     }
                     if (e.button.button == SDL_BUTTON_RIGHT) {
@@ -233,7 +203,12 @@ int main(int argc, char* argv[]) {
 
                 case SDL_KEYDOWN: {
                     SDL_Keycode k = e.key.keysym.sym;
-                    if (playing) { if (k == SDLK_ESCAPE) exitPlay(); break; }
+                    if (playing) {
+                        if (k == SDLK_ESCAPE) exitPlay();
+                        else if (k == SDLK_r && !e.key.repeat) rebuildPlay();
+                        else if (k >= SDLK_1 && k <= SDLK_9) input.slot = int(k - SDLK_1);
+                        break;
+                    }
                     switch (k) {
                         case SDLK_ESCAPE: quit = true; break;
                         case SDLK_1: editor.setTool(Editor::Tool::Select); break;
@@ -279,23 +254,11 @@ int main(int argc, char* argv[]) {
         // ----- movement ----------------------------------------------------
         const Uint8* keys = SDL_GetKeyboardState(nullptr);
         if (playing) {
-            Vec3 move(0, 0, 0);
-            if (keys[SDL_SCANCODE_W]) move += player.forwardFlat();
-            if (keys[SDL_SCANCODE_S]) move += -player.forwardFlat();
-            if (keys[SDL_SCANCODE_D]) move += player.right();
-            if (keys[SDL_SCANCODE_A]) move += -player.right();
-            if (move.length_squared() > 1e-9) {
-                move = unit_vector(move) * (player.moveSpeed * dt);
-                moveWithCollision(player, move, world.walls);
-            }
-            player.position.y = kEyeHeight;
-            for (auto& en : world.enemies) {
-                if (!en.alive || en.speed <= 0.0) continue;
-                Vec3 to = player.position - en.sphere->center; to.y = 0.0;
-                double d = to.length();
-                if (d > 0.8) en.sphere->center += (to / d) * (en.speed * dt);
-            }
-            player.applyToCamera(*fpsCam);
+            input.forward = double(keys[SDL_SCANCODE_W]) - double(keys[SDL_SCANCODE_S]);
+            input.strafe  = double(keys[SDL_SCANCODE_D]) - double(keys[SDL_SCANCODE_A]);
+            input.fireHeld = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+            game.update(dt, input);
+            game.player.applyToCamera(*fpsCam);
         } else {
             Vec3 fly(0, 0, 0);
             if (keys[SDL_SCANCODE_W]) fly += cam.forward();
@@ -314,7 +277,10 @@ int main(int argc, char* argv[]) {
         viewport.beginFrame(pixels.data());
 
         if (playing) {
-            drawPlayHUD(gpu, score, remaining, world.enemyCount);
+            hud::drawPlay(gpu, kWindowW, kWindowH, game, "PLAY MODE  R RESTART  ESC BACK TO EDITOR");
+            if (game.phase != Game::Phase::Playing)
+                hud::drawResult(gpu, kWindowW, kWindowH, game, "", false,
+                                "R PLAY AGAIN   ESC BACK TO EDITOR");
         } else {
             UIResult res = gui.draw(gpu, editor, cam, map, outlinerScroll,
                                     mouseX, mouseY, clickPending, mapPath, status);
@@ -343,6 +309,7 @@ int main(int argc, char* argv[]) {
             if (editor.dirty) { rebuildEditor(); editor.dirty = false; }
         }
         viewport.endFrame();
+        if (smoke > 0 && frame >= smoke) quit = true;
     }
 
     SDL_SetRelativeMouseMode(SDL_FALSE);

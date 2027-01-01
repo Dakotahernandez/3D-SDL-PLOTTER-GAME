@@ -1,8 +1,9 @@
 #include "Sphere.h"
+#include <algorithm>
 #include <cmath>
 
-bool Sphere::hit(const Ray& r, double t_min, double t_max,
-                 HitRecord& rec) const {
+bool Sphere::intersect(const Ray& r, double t_min, double t_max,
+                       double& tOut) const {
     // oc = origin - center
     Vec3 oc = r.orig - center;
     double a = dot(r.dir, r.dir);
@@ -22,6 +23,15 @@ bool Sphere::hit(const Ray& r, double t_min, double t_max,
         }
     }
 
+    tOut = t;
+    return true;
+}
+
+bool Sphere::hit(const Ray& r, double t_min, double t_max,
+                 HitRecord& rec) const {
+    double t;
+    if (!intersect(r, t_min, t_max, t)) return false;
+
     rec.t = t;
     rec.point = r.at(t);
     Vec3 outward = unit_vector(rec.point - center);
@@ -35,7 +45,7 @@ bool Sphere::hit(const Ray& r, double t_min, double t_max,
     rec.u = phi / (2.0 * M_PI);
     rec.v = theta / M_PI;
 
-    rec.material = material;
+    rec.material = &material;
     return true;
 }
 
