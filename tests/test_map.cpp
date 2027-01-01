@@ -204,6 +204,33 @@ static void bestTimes() {
     CHECK(formatTime(59.999) == "1:00.00");
 }
 
+// One highlighted row, and the mouse finds exactly the rows that are drawn.
+static void menu() {
+    const MenuLayout m{4, 0, 1024, 576};
+    CHECK(m.rowAt(512, m.rowY(0)) == 0);
+    CHECK(m.rowAt(512, m.rowY(2) + MenuLayout::kRowH - 1) == 2);
+    CHECK(m.rowAt(512, m.rowY(0) + MenuLayout::kRowH) == -1);   // the gap
+    CHECK(m.rowAt(512, m.rowY(3) + 60) == -1);                  // below the list
+    CHECK(m.rowAt(m.left() - 1, m.rowY(0)) == -1);
+    CHECK(m.rowAt(m.left() + MenuLayout::kRowW, m.rowY(0)) == -1);
+    // A long list scrolls, and moving onto a visible row never goes out of range.
+    for (int sel = 0; sel < 30; ++sel) {
+        const MenuLayout l{30, sel, 1024, 576};
+        CHECK(l.first() <= sel && sel < l.last());
+        CHECK(l.rowAt(512, l.rowY(sel)) == sel);
+        CHECK(l.rowY(l.last() - 1) + MenuLayout::kRowH <= 576 - 36);
+    }
+    const MenuLayout none{0, 0, 1024, 576};
+    CHECK(none.rowAt(512, 180) == -1);
+}
+
+// Enemies must not look like scenery: nobody can tell what to shoot otherwise.
+static void enemiesStandOut(const AssetLibrary& assets) {
+    for (const auto& e : assets.enemies)
+        for (const auto& p : assets.props)
+            CHECK(e.second.material != p.second.material);
+}
+
 int main() {
     AssetLibrary assets;
     assets.baseDir = kRoot + "/assets";
@@ -217,6 +244,8 @@ int main() {
         namesExist(level, assets);
     }
     prefabs(assets);
+    menu();
+    enemiesStandOut(assets);
     patrolGrammar();
     editing(assets);
     bestTimes();

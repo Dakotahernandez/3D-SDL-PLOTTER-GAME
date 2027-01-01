@@ -44,6 +44,8 @@ def main(folder):
     checks = {
         "menu title": count(menu, ACCENT, *title) > 500,
         "menu has no health bar": count(menu, GREEN, *health) == 0,
+        "menu highlights one level": sum(
+            menu(W // 2 - 210, 165 + row * 50) == ACCENT for row in range(4)) == 1,
         "score panel": play(270, 20) == PANEL,
         "health bar": count(play, GREEN, *health) > 1000,
         "weapon panel": play(W - 20, H - 16) == PANEL,

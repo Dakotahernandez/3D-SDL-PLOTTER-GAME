@@ -38,7 +38,7 @@ taking damage it slowly comes back.
 
 - **Grunts, brutes and runners** (orange, green and pink) notice you when they
   see you, walk around walls to reach you, and hurt you on contact.
-- **Snipers** (chrome) stand still. One that sees you turns red while it aims
+- **Snipers** (violet) stand still. One that sees you turns red while it aims
   for 2.5 seconds, then hits. Break its line of sight and it loses its aim.
 - **The warden** (large and red) takes 40 damage to bring down.
 - You start with a sidearm that never runs out. Walk over the floating boxes
@@ -218,7 +218,7 @@ loaded from data files (see **Dev tools** below) — nothing is hard-coded.
 
 | Input            | Action                          |
 |------------------|---------------------------------|
-| Up / Down        | Highlight a level               |
+| Up / Down, mouse | Highlight a level               |
 | `Enter` or click | Play the highlighted level      |
 | `R`              | Rescan `maps/` for new levels   |
 | `Esc`            | Quit                            |

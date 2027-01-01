@@ -58,10 +58,9 @@ constexpr int kRenderH = 288;
 
 enum class State { Menu, Play };
 
-// Draws the menu and returns the hovered/clicked level index under the cursor,
-// or -1. `keyboardIndex` is highlighted too (for up/down navigation).
-int drawMenu(SDL_Renderer* r, const std::vector<LevelEntry>& levels,
-             const BestTimes& best, int keyboardIndex, int mx, int my) {
+// Draws the menu with row `selected` highlighted.
+void drawMenu(SDL_Renderer* r, const std::vector<LevelEntry>& levels,
+              const BestTimes& best, int selected) {
     ui::fillRect(r, 0, 0, kWindowW, kWindowH, ui::theme::panelDark());
 
     // Title.
@@ -70,11 +69,6 @@ int drawMenu(SDL_Renderer* r, const std::vector<LevelEntry>& levels,
     ui::text(r, kWindowW / 2 - ui::textWidth("SELECT A LEVEL", 2) / 2, 110,
              "SELECT A LEVEL", ui::theme::textDim(), 2);
 
-    int clicked = -1;
-    int listX = kWindowW / 2 - 220;
-    int listY = 160;
-    int rowW = 440, rowH = 40, gap = 10;
-
     if (levels.empty()) {
         ui::text(r, kWindowW / 2 - ui::textWidth("NO MAPS FOUND", 2) / 2, 240,
                  "NO MAPS FOUND", ui::theme::warn(), 2);
@@ -82,30 +76,25 @@ int drawMenu(SDL_Renderer* r, const std::vector<LevelEntry>& levels,
                  "BUILD ONE IN LEVEL_EDITOR", ui::theme::textDim(), 1);
     }
 
-    // More levels than fit: scroll so the highlighted one stays visible.
-    const int fits = (kWindowH - 50 - listY) / (rowH + gap);
-    const int first = std::max(0, keyboardIndex - fits + 1);
-    for (size_t i = size_t(first); i < levels.size() && int(i) < first + fits; ++i) {
-        int y = listY + (int(i) - first) * (rowH + gap);
-        ui::Rect b{listX, y, rowW, rowH};
-        bool hover = b.contains(mx, my);
-        bool active = (int(i) == keyboardIndex) || hover;
-        ui::panel(r, b.x, b.y, b.w, b.h, active ? ui::theme::accent() : ui::theme::panel());
-        ui::Color tc = active ? ui::rgb(15, 18, 24) : ui::theme::text();
-        ui::text(r, b.x + 16, b.y + (rowH - ui::lineHeight(2)) / 2 + 1,
-                 levels[i].name, tc, 2);
-        const BestTimes::Entry* e = best.find(levels[i].name);
-        std::string play = e ? "BEST " + formatTime(e->time) : "PLAY >";
-        ui::text(r, b.x + rowW - ui::textWidth(play, 2) - 14,
-                 b.y + (rowH - ui::lineHeight(2)) / 2 + 1, play,
-                 active ? ui::rgb(15,18,24) : ui::theme::textDim(), 2);
-        if (hover) clicked = int(i);
+    const MenuLayout menu{int(levels.size()), selected, kWindowW, kWindowH};
+    for (int i = menu.first(); i < menu.last(); ++i) {
+        const LevelEntry& level = levels[size_t(i)];
+        const bool active = i == selected;
+        const int x = menu.left(), y = menu.rowY(i);
+        const int ty = y + (MenuLayout::kRowH - ui::lineHeight(2)) / 2 + 1;
+        ui::panel(r, x, y, MenuLayout::kRowW, MenuLayout::kRowH,
+                  active ? ui::theme::accent() : ui::theme::panel());
+        ui::text(r, x + 16, ty, level.name,
+                 active ? ui::rgb(15, 18, 24) : ui::theme::text(), 2);
+        const BestTimes::Entry* e = best.find(level.name);
+        const std::string play = e ? "BEST " + formatTime(e->time) : "PLAY >";
+        ui::text(r, x + MenuLayout::kRowW - ui::textWidth(play, 2) - 14, ty, play,
+                 active ? ui::rgb(15, 18, 24) : ui::theme::textDim(), 2);
     }
 
     ui::text(r, kWindowW / 2 - ui::textWidth("UP/DOWN + ENTER   OR CLICK   -   ESC QUITS", 1) / 2,
              kWindowH - 36, "UP/DOWN + ENTER   OR CLICK   -   ESC QUITS",
              ui::theme::textDim(), 1);
-    return clicked;
 }
 
 struct Options {
@@ -209,8 +198,6 @@ int main(int argc, char* argv[]) {
         SDL_SetRelativeMouseMode(SDL_TRUE);
     }
 
-    int  mouseX = kWindowW / 2, mouseY = kWindowH / 2;
-    bool menuClick = false;
     Uint64 prev = SDL_GetPerformanceCounter();
     const double freq = double(SDL_GetPerformanceFrequency());
 
@@ -261,15 +248,16 @@ int main(int argc, char* argv[]) {
             if (e.type == SDL_QUIT) { quit = true; break; }
 
             if (state == State::Menu) {
+                const MenuLayout menu{int(levels.size()), hoverIndex, kWindowW, kWindowH};
                 switch (e.type) {
-                    case SDL_MOUSEMOTION:
-                        mouseX = e.motion.x; mouseY = e.motion.y; break;
+                    case SDL_MOUSEMOTION: {
+                        const int row = menu.rowAt(e.motion.x, e.motion.y);
+                        if (row >= 0) hoverIndex = row;
+                        break;
+                    }
                     case SDL_MOUSEBUTTONDOWN:
-                        if (e.button.button == SDL_BUTTON_LEFT) {
-                            // The clicked index is computed during draw; store
-                            // the click and let the draw pass resolve it.
-                            menuClick = true;
-                        }
+                        if (e.button.button == SDL_BUTTON_LEFT)
+                            startLevel(menu.rowAt(e.button.x, e.button.y));
                         break;
                     case SDL_KEYDOWN:
                         switch (e.key.keysym.sym) {
@@ -329,8 +317,7 @@ int main(int argc, char* argv[]) {
             ui::fillRect(gpu, 0, 0, kWindowW, kWindowH, ui::theme::panelDark());
             // (We draw the menu directly with the GPU renderer; no 3D needed.)
             SDL_RenderClear(gpu);
-            int clicked = drawMenu(gpu, levels, bestTimes, hoverIndex, mouseX, mouseY);
-            if (menuClick) { if (clicked >= 0) startLevel(clicked); menuClick = false; }
+            drawMenu(gpu, levels, bestTimes, hoverIndex);
         } else {
             const Uint8* keys = SDL_GetKeyboardState(nullptr);
             input.forward = double(keys[SDL_SCANCODE_W]) - double(keys[SDL_SCANCODE_S]);

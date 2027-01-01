@@ -22,6 +22,14 @@ inline void centered(SDL_Renderer* r, int cx, int y, const std::string& s,
     ui::text(r, cx - ui::textWidth(s, scale) / 2, y, s, c, scale);
 }
 
+// A short message in the middle of the view. It sits on its own dark panel,
+// because bare text disappears against bricks and floor tiles.
+inline void message(SDL_Renderer* r, int cx, int y, const std::string& s, ui::Color c) {
+    const int w = ui::textWidth(s, 2) + 20;
+    ui::panel(r, cx - w / 2, y - 7, w, ui::lineHeight(2) + 12, ui::theme::panelDark());
+    centered(r, cx, y, s, c, 2);
+}
+
 // Translucent fill over the whole window (the other helpers draw opaque).
 inline void tint(SDL_Renderer* r, int winW, int winH, ui::Color c) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -31,6 +39,12 @@ inline void tint(SDL_Renderer* r, int winW, int winH, ui::Color c) {
 
 inline void crosshair(SDL_Renderer* r, int winW, int winH, const Game& g) {
     const int cx = winW / 2, cy = winH / 2, a = 10, b = 4;
+    // A dark edge first, so the cross also shows on white tiles.
+    const ui::Color edge = ui::rgb(0, 0, 0);
+    ui::fillRect(r, cx - a - 1, cy - 1, a - b + 3, 3, edge);
+    ui::fillRect(r, cx + b - 1, cy - 1, a - b + 3, 3, edge);
+    ui::fillRect(r, cx - 1, cy - a - 1, 3, a - b + 3, edge);
+    ui::fillRect(r, cx - 1, cy + b - 1, 3, a - b + 3, edge);
     ui::setColor(r, ui::rgb(255, 255, 255, 220));
     SDL_RenderDrawLine(r, cx - a, cy, cx - b, cy);
     SDL_RenderDrawLine(r, cx + b, cy, cx + a, cy);
@@ -88,10 +102,10 @@ inline void drawPlay(SDL_Renderer* r, int winW, int winH, const Game& g,
     // Warnings and messages.
     const double aim = g.incomingShot();
     if (aim > 0.35)
-        centered(r, winW / 2, winH / 2 - 60, "SNIPER AIMING - TAKE COVER",
-                 aim > 0.7 ? bad : ui::theme::warn(), 2);
+        message(r, winW / 2, winH / 2 - 60, "SNIPER AIMING - TAKE COVER",
+                aim > 0.7 ? bad : ui::theme::warn());
     if (g.noticeTime > 0.0)
-        centered(r, winW / 2, winH / 2 + 60, g.notice, ui::theme::good(), 2);
+        message(r, winW / 2, winH / 2 + 60, g.notice, ui::theme::good());
 
     crosshair(r, winW, winH, g);
 }

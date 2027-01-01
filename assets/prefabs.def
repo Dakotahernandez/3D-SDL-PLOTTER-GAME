@@ -27,7 +27,7 @@
 # --- Enemies (rendered as shootable spheres that hunt you down) ---
 enemy grunt   material enemy  radius 0.45 speed 1.4 hp 1 damage 10 cooldown 1.0 score 100
 enemy brute   material enemy2 radius 0.70 speed 0.8 hp 3 damage 20 cooldown 1.5 score 250
-enemy sniper  material chrome radius 0.40 speed 0.0 hp 1 damage 15 cooldown 2.5 range 16 sight 18 score 150
+enemy sniper  material sniper radius 0.40 speed 0.0 hp 1 damage 15 cooldown 2.5 range 16 sight 18 score 150
 enemy runner  material runner radius 0.35 speed 3.0 hp 1 damage 8  cooldown 0.8 score 150
 enemy warden  material warden radius 0.90 speed 1.1 hp 40 damage 30 cooldown 1.5 sight 14 score 1000
 
